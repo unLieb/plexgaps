@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from . import plexcollection
 from .plex import Plex
 from .scanner import Scanner
 from .tmdb import Tmdb
@@ -26,10 +27,12 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", "/config"))
 RESULTS_FILE = DATA_DIR / "results.json"
 IGNORE_FILE = DATA_DIR / "ignore.json"
 SETTINGS_FILE = DATA_DIR / "settings.json"
+COLLECTIONS_FILE = DATA_DIR / "collections.json"
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="PlexGaps")
-state = {"error": None}
+state = {"error": None, "collection": "", "collection_error": None}
+collection_lock = threading.Lock()
 scan_lock = threading.Lock()
 scanner = None
 
@@ -61,6 +64,8 @@ def get_settings():
         "scan_interval_hours": float(os.environ.get("SCAN_INTERVAL_HOURS", "24")),
         "include_specials": env_bool("INCLUDE_SPECIALS"),
         "include_unaired": env_bool("INCLUDE_UNAIRED"),
+        "collection_enabled": False,
+        "collection_months": 6,
     }
     s.update(load_json(SETTINGS_FILE, {}))
     return s
@@ -88,6 +93,35 @@ def build_scanner(s):
     )
 
 
+def sync_collections():
+    """Bringt die Plex-Sammlungen auf den Stand des letzten Scans."""
+    with collection_lock:
+        s = get_settings()
+        tracked = load_json(COLLECTIONS_FILE, {})
+        if not configured(s) or not (s["collection_enabled"] or tracked):
+            state["collection"], state["collection_error"] = "", None
+            return
+        try:
+            shows, count, errors = plexcollection.sync(
+                Plex(s["plex_url"], s["plex_token"]),
+                load_json(RESULTS_FILE, None),
+                set(load_json(IGNORE_FILE, [])),
+                tracked,
+                lambda t: save_json(COLLECTIONS_FILE, t),
+                s["collection_enabled"],
+                s["collection_months"],
+            )
+            state["collection"] = (f"{shows} Serien in {count} Sammlung(en)"
+                                   if s["collection_enabled"] else "Sammlungen entfernt")
+            state["collection_error"] = "Sammlung: " + " | ".join(errors) if errors else None
+        except Exception as e:  # surfaced in the UI
+            state["collection_error"] = f"Sammlung: {type(e).__name__}: {e}"
+
+
+def sync_in_background():
+    threading.Thread(target=sync_collections, daemon=True).start()
+
+
 def do_scan():
     global scanner
     if not scan_lock.acquire(blocking=False):
@@ -99,6 +133,7 @@ def do_scan():
             raise RuntimeError("Nicht eingerichtet. Trage unter Einstellungen die Plex- und TMDB-Daten ein.")
         scanner = scanner or build_scanner(s)
         save_json(RESULTS_FILE, scanner.run())
+        sync_collections()
     except Exception as e:  # surfaced in the UI
         state["error"] = f"{type(e).__name__}: {e}"
     finally:
@@ -142,6 +177,8 @@ def status():
     p = dict(scanner.progress) if scanner else {"running": False, "done": 0, "total": 0, "message": "Idle"}
     p["running"] = p["running"] or scan_lock.locked()
     p["error"] = state["error"]
+    p["collection"] = state["collection"]
+    p["collection_error"] = state["collection_error"]
     p["configured"] = configured(get_settings())
     return p
 
@@ -177,6 +214,7 @@ def ignore(body: Ignore):
     keys = set(load_json(IGNORE_FILE, []))
     (keys.add if body.ignored else keys.discard)(body.key)
     save_json(IGNORE_FILE, sorted(keys))
+    sync_in_background()
     return {"ok": True}
 
 
@@ -189,6 +227,8 @@ class SettingsIn(BaseModel):
     scan_interval_hours: float = 24
     include_specials: bool = False
     include_unaired: bool = False
+    collection_enabled: bool = False
+    collection_months: int = 6
 
 
 def merged(body):
@@ -198,6 +238,7 @@ def merged(body):
     s["plex_token"] = s["plex_token"].strip() or saved["plex_token"]
     s["tmdb_api_key"] = s["tmdb_api_key"].strip() or saved["tmdb_api_key"]
     s["scan_interval_hours"] = max(0.0, s["scan_interval_hours"])
+    s["collection_months"] = max(0, s["collection_months"])
     return s
 
 
@@ -217,6 +258,7 @@ def write_settings(body: SettingsIn):
     s = merged(body)
     save_json(SETTINGS_FILE, s, private=True)
     scanner = None  # rebuilt with the new settings on the next scan
+    sync_in_background()
     return {"ok": True}
 
 

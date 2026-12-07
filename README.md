@@ -1,5 +1,7 @@
 > **Deutsche Version** (Fork von [RayMunro/plexgaps](https://github.com/RayMunro/plexgaps), geändert im Dezember 2026):
 > Oberfläche und TMDB-Titel auf Deutsch, angefangene Serien werden markiert und lassen sich filtern.
+> Optional (standardmäßig aus) pflegt PlexGaps je Serienbibliothek die Sammlung „Angefangen: Folgen fehlen“.
+> Nur dann schreibt es in Plex, und nur in diese Sammlungen.
 > Image: `ghcr.io/unlieb/plexgaps:latest` (`ghcr.io/raymunro/plexgaps` ist das englische Original).
 
 <p align="center">

@@ -56,7 +56,8 @@ class Scanner:
         try:
             self.tmdb.clear_cache()
             today = dt.date.today().isoformat()
-            shows = [i for s in self._libraries("show", self.tv_libraries)
+            tv_sections = self._libraries("show", self.tv_libraries)
+            shows = [{**i, "library": str(s["key"])} for s in tv_sections
                      for i in self.plex.items(s["key"])]
             movies = [i for s in self._libraries("movie", self.movie_libraries)
                       for i in self.plex.items(s["key"])]
@@ -66,6 +67,7 @@ class Scanner:
             cols, movie_unmatched = self._scan_movies(movies, today)
             result = {
                 "scanned_at": dt.datetime.now().isoformat(timespec="seconds"),
+                "tv_sections": [str(s["key"]) for s in tv_sections],
                 "tv": sorted(tv, key=lambda x: x["title"].lower()),
                 "movies": sorted(cols, key=lambda x: x["title"].lower()),
                 "unmatched": {"tv": sorted(tv_unmatched), "movies": sorted(movie_unmatched)},
@@ -128,6 +130,9 @@ class Scanner:
             "missing": missing,
             # Plex zaehlt die gesehenen Folgen fuer den Benutzer des Tokens
             "watched": int(show.get("viewedLeafCount") or 0),
+            "last_viewed": int(show.get("lastViewedAt") or 0),
+            "rating_key": str(show["ratingKey"]),
+            "library": show.get("library"),
         }
 
     def _scan_movies(self, movies, today):
