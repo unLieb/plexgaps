@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import plexcollection
+from . import plexcollection, posters
 from .plex import Plex
 from .scanner import Scanner
 from .tmdb import Tmdb
@@ -28,10 +28,13 @@ RESULTS_FILE = DATA_DIR / "results.json"
 IGNORE_FILE = DATA_DIR / "ignore.json"
 SETTINGS_FILE = DATA_DIR / "settings.json"
 COLLECTIONS_FILE = DATA_DIR / "collections.json"
+POSTERS_FILE = DATA_DIR / "posters.json"
+POSTER_BACKUPS = DATA_DIR / "poster-originale"
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="PlexGaps")
-state = {"error": None, "collection": "", "collection_error": None}
+state = {"error": None, "collection": "", "collection_error": None,
+         "posters": "", "posters_error": None}
 collection_lock = threading.Lock()
 scan_lock = threading.Lock()
 scanner = None
@@ -66,6 +69,7 @@ def get_settings():
         "include_unaired": env_bool("INCLUDE_UNAIRED"),
         "collection_enabled": False,
         "collection_months": 6,
+        "posters_enabled": False,
     }
     s.update(load_json(SETTINGS_FILE, {}))
     return s
@@ -118,8 +122,40 @@ def sync_collections():
             state["collection_error"] = f"Sammlung: {type(e).__name__}: {e}"
 
 
+def sync_posters():
+    """Bringt die Poster-Banner auf den Stand des letzten Scans."""
+    with collection_lock:
+        s = get_settings()
+        tracked = load_json(POSTERS_FILE, {})
+        if not configured(s) or not (s["posters_enabled"] or tracked):
+            state["posters"], state["posters_error"] = "", None
+            return
+        try:
+            state["posters"] = "läuft ..."
+            count, errors = posters.sync(
+                Plex(s["plex_url"], s["plex_token"]),
+                load_json(RESULTS_FILE, None),
+                set(load_json(IGNORE_FILE, [])),
+                tracked,
+                lambda t: save_json(POSTERS_FILE, t),
+                POSTER_BACKUPS,
+                s["posters_enabled"],
+                s["collection_months"],
+            )
+            state["posters"] = f"{count} Poster mit Banner"
+            state["posters_error"] = "Poster: " + " | ".join(errors[:5]) if errors else None
+        except Exception as e:  # surfaced in the UI
+            state["posters"] = ""
+            state["posters_error"] = f"Poster: {type(e).__name__}: {e}"
+
+
+def sync_plex():
+    sync_collections()
+    sync_posters()
+
+
 def sync_in_background():
-    threading.Thread(target=sync_collections, daemon=True).start()
+    threading.Thread(target=sync_plex, daemon=True).start()
 
 
 def do_scan():
@@ -133,7 +169,7 @@ def do_scan():
             raise RuntimeError("Nicht eingerichtet. Trage unter Einstellungen die Plex- und TMDB-Daten ein.")
         scanner = scanner or build_scanner(s)
         save_json(RESULTS_FILE, scanner.run())
-        sync_collections()
+        sync_plex()
     except Exception as e:  # surfaced in the UI
         state["error"] = f"{type(e).__name__}: {e}"
     finally:
@@ -179,6 +215,8 @@ def status():
     p["error"] = state["error"]
     p["collection"] = state["collection"]
     p["collection_error"] = state["collection_error"]
+    p["posters"] = state["posters"]
+    p["posters_error"] = state["posters_error"]
     p["configured"] = configured(get_settings())
     return p
 
@@ -229,6 +267,7 @@ class SettingsIn(BaseModel):
     include_unaired: bool = False
     collection_enabled: bool = False
     collection_months: int = 6
+    posters_enabled: bool = False
 
 
 def merged(body):

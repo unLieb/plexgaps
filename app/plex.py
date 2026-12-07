@@ -79,3 +79,30 @@ class Plex:
     def delete_collection(self, collection_key):
         # loescht nur die Sammlung, nicht die Serien darin
         self._send("DELETE", f"/library/metadata/{collection_key}")
+
+    def metadata(self, rating_key):
+        r = self.http.get(f"/library/metadata/{rating_key}")
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        found = r.json().get("MediaContainer", {}).get("Metadata", [])
+        return found[0] if found else None
+
+    def image(self, path):
+        return self._send("GET", path).content
+
+    def selected_poster(self, rating_key):
+        for p in self._container(f"/library/metadata/{rating_key}/posters").get("Metadata", []):
+            if p.get("selected"):
+                return p.get("ratingKey")
+        return None
+
+    def upload_poster(self, rating_key, data):
+        r = self.http.post(f"/library/metadata/{rating_key}/posters", content=data)
+        r.raise_for_status()
+
+    def select_poster(self, rating_key, poster):
+        self._send("PUT", f"/library/metadata/{rating_key}/poster", url=poster)
+
+    def unlock_poster(self, rating_key):
+        self._send("PUT", f"/library/metadata/{rating_key}", **{"thumb.locked": 0})
