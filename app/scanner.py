@@ -52,7 +52,7 @@ class Scanner:
         return out
 
     def run(self):
-        self._set(running=True, done=0, total=0, message="Reading Plex libraries")
+        self._set(running=True, done=0, total=0, message="Lese Plex-Bibliotheken")
         try:
             self.tmdb.clear_cache()
             today = dt.date.today().isoformat()
@@ -60,9 +60,9 @@ class Scanner:
                      for i in self.plex.items(s["key"])]
             movies = [i for s in self._libraries("movie", self.movie_libraries)
                       for i in self.plex.items(s["key"])]
-            self._set(total=len(shows) + len(movies), message="Checking TV series")
+            self._set(total=len(shows) + len(movies), message="Prüfe Serien")
             tv, tv_unmatched = self._scan_tv(shows, today)
-            self._set(message="Checking movie collections")
+            self._set(message="Prüfe Filmreihen")
             cols, movie_unmatched = self._scan_movies(movies, today)
             result = {
                 "scanned_at": dt.datetime.now().isoformat(timespec="seconds"),
@@ -71,7 +71,7 @@ class Scanner:
                 "unmatched": {"tv": sorted(tv_unmatched), "movies": sorted(movie_unmatched)},
                 "stats": {"shows": len(shows), "movies": len(movies)},
             }
-            self._set(message="Done")
+            self._set(message="Fertig")
             return result
         finally:
             self._set(running=False)
@@ -126,6 +126,8 @@ class Scanner:
             "total": total,
             "have": total - len(missing),
             "missing": missing,
+            # Plex zaehlt die gesehenen Folgen fuer den Benutzer des Tokens
+            "watched": int(show.get("viewedLeafCount") or 0),
         }
 
     def _scan_movies(self, movies, today):

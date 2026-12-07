@@ -7,7 +7,7 @@ IMAGE_BASE = "https://image.tmdb.org/t/p/w185"
 
 class Tmdb:
     def __init__(self, key, transport=None):
-        headers, params = {}, {}
+        headers, params = {}, {"language": "de-DE"}
         if key.startswith("eyJ"):
             headers["Authorization"] = f"Bearer {key}"
         else:

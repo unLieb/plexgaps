@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,6 +24,8 @@
   .banner.err { border-color:var(--err); color:var(--err); }
   .item { display:flex; gap:14px; background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; margin-bottom:10px; }
   .item.ignored { opacity:.5; }
+  .item.started { border-left:4px solid var(--accent); }
+  .badge { font-size:12px; padding:1px 8px; border-radius:10px; background:var(--accent); color:#fff; }
   .item img, .noimg { width:60px; height:90px; object-fit:cover; border-radius:4px; flex:none; background:var(--line); }
   .body { flex:1; min-width:0; }
   .title { font-weight:600; }
@@ -51,38 +53,39 @@
 <body>
 <header>
   <h1>PlexGaps</h1>
-  <button id="tab-tv" class="on">Missing episodes</button>
-  <button id="tab-movies">Missing movies</button>
-  <button id="tab-settings">Settings</button>
-  <input id="q" type="search" placeholder="Filter">
-  <label id="ignLabel" class="dim"><input id="showIgnored" type="checkbox"> show ignored</label>
+  <button id="tab-tv" class="on">Fehlende Folgen</button>
+  <button id="tab-movies">Fehlende Filme</button>
+  <button id="tab-settings">Einstellungen</button>
+  <input id="q" type="search" placeholder="Filtern">
+  <label id="ignLabel" class="dim"><input id="showIgnored" type="checkbox"> Ausgeblendete anzeigen</label>
+  <label id="startedLabel" class="dim"><input id="onlyStarted" type="checkbox"> nur angefangene Serien</label>
   <span class="spacer"></span>
   <span id="progress" class="dim"></span>
   <span id="when" class="dim"></span>
-  <button id="scan" class="primary">Scan now</button>
+  <button id="scan" class="primary">Jetzt scannen</button>
 </header>
 <main>
   <div id="banner"></div>
   <div id="list"></div>
   <section id="settings" class="card" hidden>
-    <h2>Connection</h2>
-    <label for="s-url">Plex URL</label>
+    <h2>Verbindung</h2>
+    <label for="s-url">Plex-URL</label>
     <input id="s-url" type="text" placeholder="http://10.10.20.50:32400" autocomplete="off">
-    <label for="s-token">Plex token</label>
+    <label for="s-token">Plex-Token</label>
     <input id="s-token" type="password" autocomplete="new-password">
-    <label for="s-tmdb">TMDB API key or read access token</label>
+    <label for="s-tmdb">TMDB-API-Schlüssel oder Token für Lesezugriff</label>
     <input id="s-tmdb" type="password" autocomplete="new-password">
-    <div class="row"><button id="s-test" type="button">Test connection</button><span id="s-testres" class="dim"></span></div>
-    <h2>Libraries</h2>
-    <div id="s-libs" class="dim">Test the connection to choose libraries. Until then the saved choice is kept (none selected means all).</div>
-    <h2>Scanning</h2>
-    <label for="s-interval">Scan automatically every (hours, 0 for manual only)</label>
+    <div class="row"><button id="s-test" type="button">Verbindung testen</button><span id="s-testres" class="dim"></span></div>
+    <h2>Bibliotheken</h2>
+    <div id="s-libs" class="dim">Teste die Verbindung, um Bibliotheken auszuwählen. Bis dahin bleibt die gespeicherte Auswahl (keine Auswahl bedeutet alle).</div>
+    <h2>Scannen</h2>
+    <label for="s-interval">Automatisch scannen alle ... Stunden (0 = nur manuell)</label>
     <input id="s-interval" type="number" min="0" step="1">
-    <label class="check"><input id="s-specials" type="checkbox"> Include specials (season 0)</label>
-    <label class="check"><input id="s-unaired" type="checkbox"> Include unreleased episodes and movies</label>
+    <label class="check"><input id="s-specials" type="checkbox"> Specials einbeziehen (Staffel 0)</label>
+    <label class="check"><input id="s-unaired" type="checkbox"> Noch nicht veröffentlichte Folgen und Filme einbeziehen</label>
     <div class="row">
-      <button id="s-save" type="button">Save</button>
-      <button id="s-saveScan" type="button" class="primary">Save and scan</button>
+      <button id="s-save" type="button">Speichern</button>
+      <button id="s-saveScan" type="button" class="primary">Speichern und scannen</button>
       <span id="s-saveres" class="dim"></span>
     </div>
   </section>
@@ -92,6 +95,7 @@ let data = null, tab = 'tv';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pad = n => String(n).padStart(2, '0');
+const deDate = d => String(d ?? '').replace(/^(\d{4})-(\d{2})-(\d{2})/, '$3.$2.$1');
 
 async function api(path, opts) {
   const r = await fetch(path, opts);
@@ -105,29 +109,30 @@ function renderTv(s) {
   s.missing.forEach(e => (bySeason[e.season] ??= []).push(e));
   const chips = Object.entries(bySeason).map(([n, eps]) => {
     const label = n == 0 ? 'Specials' : 'S' + pad(n);
-    return `<span class="chip">${label}: ${eps.length} missing</span>`;
+    return `<span class="chip">${label}: ${eps.length} fehlen</span>`;
   }).join('');
   const lists = Object.entries(bySeason).map(([n, eps]) =>
-    `<details><summary>${n == 0 ? 'Specials' : 'Season ' + n} (${eps.length})</summary><ul>` +
-    eps.map(e => `<li>S${pad(e.season)}E${pad(e.episode)} ${esc(e.title)} <span class="dim">${esc(e.air_date)}</span>${copyBtn(`${s.title} S${pad(e.season)}E${pad(e.episode)}`)}</li>`).join('') +
+    `<details><summary>${n == 0 ? 'Specials' : 'Staffel ' + n} (${eps.length})</summary><ul>` +
+    eps.map(e => `<li>S${pad(e.season)}E${pad(e.episode)} ${esc(e.title)} <span class="dim">${esc(deDate(e.air_date))}</span>${copyBtn(`${s.title} S${pad(e.season)}E${pad(e.episode)}`)}</li>`).join('') +
     '</ul></details>').join('');
   return itemShell(s, `${esc(s.title)} <span class="dim">${esc(s.year)}</span>`,
-    `<span class="dim">${s.have}/${s.total} episodes</span>`, chips + lists, s.title);
+    `<span class="dim">${s.have}/${s.total} Folgen</span>` +
+      (s.watched ? `<span class="badge">▶ Angefangen: ${s.watched} gesehen</span>` : ''), chips + lists, s.title);
 }
 
 function renderMovies(c) {
   const miss = c.missing.map(m => `<li>${esc(m.title)} <span class="dim">${esc(m.year)}</span>${copyBtn(m.year ? `${m.title} (${m.year})` : m.title)}</li>`).join('');
   const have = c.have.map(m => `<li>${esc(m.title)} <span class="dim">${esc(m.year)}</span></li>`).join('');
-  return itemShell(c, esc(c.title), `<span class="dim">${c.have.length} owned, ${c.missing.length} missing</span>`,
-    `<ul>${miss}</ul><details><summary>Owned (${c.have.length})</summary><ul>${have}</ul></details>`, c.title);
+  return itemShell(c, esc(c.title), `<span class="dim">${c.have.length} vorhanden, ${c.missing.length} fehlen</span>`,
+    `<ul>${miss}</ul><details><summary>Vorhanden (${c.have.length})</summary><ul>${have}</ul></details>`, c.title);
 }
 
-function copyBtn(text) { return `<button class="small copy" data-copy="${esc(text)}" title="Copy">Copy</button>`; }
+function copyBtn(text) { return `<button class="small copy" data-copy="${esc(text)}" title="Kopieren">Kopieren</button>`; }
 
 function itemShell(it, title, meta, inner, copyText) {
-  return `<div class="item ${it.ignored ? 'ignored' : ''}">${posterTag(it.poster)}
+  return `<div class="item ${it.ignored ? 'ignored' : ''} ${it.watched ? 'started' : ''}">${posterTag(it.poster)}
     <div class="body"><div class="row"><span class="title">${title}</span>${meta}<span class="spacer"></span>${copyBtn(copyText)}
-    <button class="small" data-key="${esc(it.key)}" data-ign="${!it.ignored}">${it.ignored ? 'Unignore' : 'Ignore'}</button></div>${inner}</div></div>`;
+    <button class="small" data-key="${esc(it.key)}" data-ign="${!it.ignored}">${it.ignored ? 'Einblenden' : 'Ausblenden'}</button></div>${inner}</div></div>`;
 }
 
 let settings = null, libs = null;
@@ -141,14 +146,16 @@ function render() {
   $('list').hidden = inSettings;
   $('q').hidden = inSettings;
   $('ignLabel').hidden = inSettings;
+  $('startedLabel').hidden = tab !== 'tv';
   if (!data || inSettings) return;
-  $('when').textContent = data.scanned_at ? 'Last scan ' + data.scanned_at.replace('T', ' ') : 'Never scanned';
+  $('when').textContent = data.scanned_at ? 'Letzter Scan: ' + deDate(data.scanned_at).replace('T', ' ') : 'Noch nie gescannt';
   const q = $('q').value.toLowerCase(), showIgn = $('showIgnored').checked;
-  const items = data[tab].filter(i => (showIgn || !i.ignored) && i.title.toLowerCase().includes(q));
+  const onlyStarted = tab === 'tv' && $('onlyStarted').checked;
+  const items = data[tab].filter(i => (showIgn || !i.ignored) && (!onlyStarted || i.watched) && i.title.toLowerCase().includes(q));
   const unmatched = data.unmatched[tab] || [];
   let html = items.map(tab === 'tv' ? renderTv : renderMovies).join('');
-  if (!html) html = `<div class="empty">${data.scanned_at ? 'Nothing missing here.' : 'No results yet. Run a scan.'}</div>`;
-  if (unmatched.length) html += `<details><summary>${unmatched.length} items not matched on TMDB</summary><ul>` +
+  if (!html) html = `<div class="empty">${data.scanned_at ? 'Hier fehlt nichts.' : 'Noch keine Ergebnisse. Starte einen Scan.'}</div>`;
+  if (unmatched.length) html += `<details><summary>${unmatched.length} Einträge bei TMDB nicht zugeordnet</summary><ul>` +
     unmatched.map(t => `<li>${esc(t)}</li>`).join('') + '</ul></details>';
   $('list').innerHTML = html;
 }
@@ -168,9 +175,9 @@ async function loadSettings() {
   settings = await api('/api/settings');
   $('s-url').value = settings.plex_url;
   $('s-token').value = '';
-  $('s-token').placeholder = settings.has_plex_token ? 'Saved (leave blank to keep)' : 'Paste your Plex token';
+  $('s-token').placeholder = settings.has_plex_token ? 'Gespeichert (leer lassen, um ihn zu behalten)' : 'Plex-Token einfügen';
   $('s-tmdb').value = '';
-  $('s-tmdb').placeholder = settings.has_tmdb_key ? 'Saved (leave blank to keep)' : 'Paste your TMDB key';
+  $('s-tmdb').placeholder = settings.has_tmdb_key ? 'Gespeichert (leer lassen, um ihn zu behalten)' : 'TMDB-Schlüssel einfügen';
   $('s-interval').value = settings.scan_interval_hours;
   $('s-specials').checked = settings.include_specials;
   $('s-unaired').checked = settings.include_unaired;
@@ -185,8 +192,8 @@ function renderLibs() {
     return `<div class="libgroup"><div class="dim">${label}</div>` + items.map(l =>
       `<label class="check"><input type="checkbox" data-lib="${type}" data-name="${esc(l.title)}" ${!saved.length || saved.includes(l.title) ? 'checked' : ''}> ${esc(l.title)}</label>`).join('') + '</div>';
   };
-  $('s-libs').innerHTML = group('show', 'TV libraries', settings.tv_libraries) +
-    group('movie', 'Movie libraries', settings.movie_libraries) || 'No TV or movie libraries found.';
+  $('s-libs').innerHTML = group('show', 'Serienbibliotheken', settings.tv_libraries) +
+    group('movie', 'Filmbibliotheken', settings.movie_libraries) || 'Keine Serien- oder Filmbibliotheken gefunden.';
 }
 
 function checkedLibs(type, saved) {
@@ -210,10 +217,10 @@ const post = (path, method, body) => api(path, { method, headers: { 'Content-Typ
 
 async function testConnection() {
   const out = $('s-testres');
-  out.className = 'dim'; out.textContent = 'Testing...';
+  out.className = 'dim'; out.textContent = 'Teste...';
   const r = await post('/api/test', 'POST', collect());
   const part = (name, x, extra) => x.ok ? `<span class="ok">${name} OK${extra || ''}</span>` : `<span class="bad">${name}: ${esc(x.error)}</span>`;
-  out.innerHTML = part('Plex', r.plex, ` (${r.plex.libraries.length} libraries)`) + ' &nbsp; ' + part('TMDB', r.tmdb);
+  out.innerHTML = part('Plex', r.plex, ` (${r.plex.libraries.length} Bibliotheken)`) + ' &nbsp; ' + part('TMDB', r.tmdb);
   if (r.plex.ok) {
     // keep the current ticks when re-testing
     const cur = { show: checkedLibs('show', settings.tv_libraries), movie: checkedLibs('movie', settings.movie_libraries) };
@@ -224,10 +231,10 @@ async function testConnection() {
 
 async function saveSettings(thenScan) {
   const out = $('s-saveres');
-  out.className = 'dim'; out.textContent = 'Saving...';
+  out.className = 'dim'; out.textContent = 'Speichere...';
   await post('/api/settings', 'PUT', collect());
   await loadSettings();
-  out.className = 'ok'; out.textContent = 'Saved';
+  out.className = 'ok'; out.textContent = 'Gespeichert';
   if (thenScan) {
     await api('/api/scan', { method: 'POST' });
     tab = 'tv'; render(); pollStatus();
@@ -248,6 +255,8 @@ $('s-save').onclick = () => saveSettings(false);
 $('s-saveScan').onclick = () => saveSettings(true);
 $('q').oninput = render;
 $('showIgnored').onchange = render;
+$('onlyStarted').checked = localStorage.getItem('onlyStarted') === '1';
+$('onlyStarted').onchange = () => { localStorage.setItem('onlyStarted', $('onlyStarted').checked ? '1' : ''); render(); };
 $('scan').onclick = async () => { await api('/api/scan', { method: 'POST' }); pollStatus(); };
 // navigator.clipboard needs HTTPS, which a LAN address usually is not, so fall back to execCommand
 async function copyText(text) {
@@ -267,8 +276,8 @@ $('list').onclick = async e => {
   const c = e.target.closest('button[data-copy]');
   if (c) {
     const ok = await copyText(c.dataset.copy);
-    c.textContent = ok ? 'Copied' : 'Failed';
-    setTimeout(() => { c.textContent = 'Copy'; }, 1200);
+    c.textContent = ok ? 'Kopiert' : 'Fehlgeschlagen';
+    setTimeout(() => { c.textContent = 'Kopieren'; }, 1200);
     return;
   }
   const b = e.target.closest('button[data-key]');

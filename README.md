@@ -1,3 +1,7 @@
+> **Deutsche Version** (Fork von [RayMunro/plexgaps](https://github.com/RayMunro/plexgaps), geändert im Dezember 2026):
+> Oberfläche und TMDB-Titel auf Deutsch, angefangene Serien werden markiert und lassen sich filtern.
+> Zum Bauen: `docker build -t plexgaps:de .` (das Image `ghcr.io/raymunro/plexgaps` ist das englische Original).
+
 <p align="center">
   <img src="icon.png" width="128" alt="PlexGaps icon">
 </p>

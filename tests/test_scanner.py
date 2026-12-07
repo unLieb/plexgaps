@@ -10,7 +10,7 @@ class FakePlex:
     def items(self, key):
         if key == "1":
             return [
-                {"ratingKey": "10", "title": "Show A", "Guid": [{"id": "tmdb://100"}]},
+                {"ratingKey": "10", "title": "Show A", "viewedLeafCount": 2, "Guid": [{"id": "tmdb://100"}]},
                 {"ratingKey": "11", "title": "Complete", "Guid": [{"id": "tmdb://101"}]},
                 {"ratingKey": "12", "title": "Mystery", "Guid": []},
             ]
@@ -69,6 +69,7 @@ def test_scan_finds_gaps():
     show = res["tv"][0]
     assert [(e["season"], e["episode"]) for e in show["missing"]] == [(1, 2)]
     assert (show["have"], show["total"]) == (2, 3)
+    assert show["watched"] == 2
     assert res["unmatched"]["tv"] == ["Mystery"]
     (col,) = res["movies"]
     assert [m["title"] for m in col["missing"]] == ["Movie 2"]

@@ -96,7 +96,7 @@ def do_scan():
         state["error"] = None
         s = get_settings()
         if not configured(s):
-            raise RuntimeError("Not configured. Open Settings and enter the Plex and TMDB details.")
+            raise RuntimeError("Nicht eingerichtet. Trage unter Einstellungen die Plex- und TMDB-Daten ein.")
         scanner = scanner or build_scanner(s)
         save_json(RESULTS_FILE, scanner.run())
     except Exception as e:  # surfaced in the UI
@@ -225,7 +225,7 @@ def test_connection(body: SettingsIn):
     s = merged(body)
     out = {"plex": {"ok": False, "error": None, "libraries": []}, "tmdb": {"ok": False, "error": None}}
     if not s["plex_url"] or not s["plex_token"]:
-        out["plex"]["error"] = "Enter the Plex URL and token."
+        out["plex"]["error"] = "Plex-URL und Token eintragen."
     else:
         try:
             sections = Plex(s["plex_url"], s["plex_token"]).sections()
@@ -236,7 +236,7 @@ def test_connection(body: SettingsIn):
         except Exception as e:
             out["plex"]["error"] = f"{type(e).__name__}: {e}"
     if not s["tmdb_api_key"]:
-        out["tmdb"]["error"] = "Enter the TMDB API key."
+        out["tmdb"]["error"] = "TMDB-API-Schlüssel eintragen."
     else:
         try:
             out["tmdb"]["ok"] = Tmdb(s["tmdb_api_key"]).get("/configuration") is not None
