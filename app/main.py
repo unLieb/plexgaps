@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import plexcollection, posters
+from . import posters
 from .plex import Plex
 from .scanner import Scanner
 from .tmdb import Tmdb
@@ -27,15 +27,13 @@ DATA_DIR = Path(os.environ.get("DATA_DIR", "/config"))
 RESULTS_FILE = DATA_DIR / "results.json"
 IGNORE_FILE = DATA_DIR / "ignore.json"
 SETTINGS_FILE = DATA_DIR / "settings.json"
-COLLECTIONS_FILE = DATA_DIR / "collections.json"
 POSTERS_FILE = DATA_DIR / "posters.json"
 POSTER_BACKUPS = DATA_DIR / "poster-originale"
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="PlexGaps")
-state = {"error": None, "collection": "", "collection_error": None,
-         "posters": "", "posters_error": None}
-collection_lock = threading.Lock()
+state = {"error": None, "posters": "", "posters_error": None}
+poster_lock = threading.Lock()
 scan_lock = threading.Lock()
 scanner = None
 
@@ -67,11 +65,14 @@ def get_settings():
         "scan_interval_hours": float(os.environ.get("SCAN_INTERVAL_HOURS", "24")),
         "include_specials": env_bool("INCLUDE_SPECIALS"),
         "include_unaired": env_bool("INCLUDE_UNAIRED"),
-        "collection_enabled": False,
-        "collection_months": 6,
         "posters_enabled": False,
+        "posters_months": 6,
     }
-    s.update(load_json(SETTINGS_FILE, {}))
+    saved = load_json(SETTINGS_FILE, {})
+    if "collection_months" in saved:  # frueherer Name des Zeitraums
+        saved.setdefault("posters_months", saved.pop("collection_months"))
+    saved.pop("collection_enabled", None)
+    s.update(saved)
     return s
 
 
@@ -97,34 +98,9 @@ def build_scanner(s):
     )
 
 
-def sync_collections():
-    """Bringt die Plex-Sammlungen auf den Stand des letzten Scans."""
-    with collection_lock:
-        s = get_settings()
-        tracked = load_json(COLLECTIONS_FILE, {})
-        if not configured(s) or not (s["collection_enabled"] or tracked):
-            state["collection"], state["collection_error"] = "", None
-            return
-        try:
-            shows, count, errors = plexcollection.sync(
-                Plex(s["plex_url"], s["plex_token"]),
-                load_json(RESULTS_FILE, None),
-                set(load_json(IGNORE_FILE, [])),
-                tracked,
-                lambda t: save_json(COLLECTIONS_FILE, t),
-                s["collection_enabled"],
-                s["collection_months"],
-            )
-            state["collection"] = (f"{shows} Serien in {count} Sammlung(en)"
-                                   if s["collection_enabled"] else "Sammlungen entfernt")
-            state["collection_error"] = "Sammlung: " + " | ".join(errors) if errors else None
-        except Exception as e:  # surfaced in the UI
-            state["collection_error"] = f"Sammlung: {type(e).__name__}: {e}"
-
-
 def sync_posters():
     """Bringt die Poster-Banner auf den Stand des letzten Scans."""
-    with collection_lock:
+    with poster_lock:
         s = get_settings()
         tracked = load_json(POSTERS_FILE, {})
         if not configured(s) or not (s["posters_enabled"] or tracked):
@@ -140,7 +116,7 @@ def sync_posters():
                 lambda t: save_json(POSTERS_FILE, t),
                 POSTER_BACKUPS,
                 s["posters_enabled"],
-                s["collection_months"],
+                s["posters_months"],
             )
             state["posters"] = f"{count} Poster mit Banner"
             state["posters_error"] = "Poster: " + " | ".join(errors[:5]) if errors else None
@@ -149,13 +125,8 @@ def sync_posters():
             state["posters_error"] = f"Poster: {type(e).__name__}: {e}"
 
 
-def sync_plex():
-    sync_collections()
-    sync_posters()
-
-
 def sync_in_background():
-    threading.Thread(target=sync_plex, daemon=True).start()
+    threading.Thread(target=sync_posters, daemon=True).start()
 
 
 def do_scan():
@@ -169,7 +140,7 @@ def do_scan():
             raise RuntimeError("Nicht eingerichtet. Trage unter Einstellungen die Plex- und TMDB-Daten ein.")
         scanner = scanner or build_scanner(s)
         save_json(RESULTS_FILE, scanner.run())
-        sync_plex()
+        sync_posters()
     except Exception as e:  # surfaced in the UI
         state["error"] = f"{type(e).__name__}: {e}"
     finally:
@@ -213,8 +184,6 @@ def status():
     p = dict(scanner.progress) if scanner else {"running": False, "done": 0, "total": 0, "message": "Idle"}
     p["running"] = p["running"] or scan_lock.locked()
     p["error"] = state["error"]
-    p["collection"] = state["collection"]
-    p["collection_error"] = state["collection_error"]
     p["posters"] = state["posters"]
     p["posters_error"] = state["posters_error"]
     p["configured"] = configured(get_settings())
@@ -265,9 +234,8 @@ class SettingsIn(BaseModel):
     scan_interval_hours: float = 24
     include_specials: bool = False
     include_unaired: bool = False
-    collection_enabled: bool = False
-    collection_months: int = 6
     posters_enabled: bool = False
+    posters_months: int = 6
 
 
 def merged(body):
@@ -277,7 +245,7 @@ def merged(body):
     s["plex_token"] = s["plex_token"].strip() or saved["plex_token"]
     s["tmdb_api_key"] = s["tmdb_api_key"].strip() or saved["tmdb_api_key"]
     s["scan_interval_hours"] = max(0.0, s["scan_interval_hours"])
-    s["collection_months"] = max(0, s["collection_months"])
+    s["posters_months"] = max(0, s["posters_months"])
     return s
 
 

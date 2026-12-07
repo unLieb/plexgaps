@@ -84,12 +84,10 @@
     <label class="check"><input id="s-specials" type="checkbox"> Specials einbeziehen (Staffel 0)</label>
     <label class="check"><input id="s-unaired" type="checkbox"> Noch nicht veröffentlichte Folgen und Filme einbeziehen</label>
     <h2>Anzeige in Plex</h2>
-    <label class="check"><input id="s-col" type="checkbox"> Sammlung „Angefangen: Folgen fehlen“ in Plex pflegen</label>
     <label class="check"><input id="s-posters" type="checkbox"> Banner „… Folgen fehlen“ auf die Serienposter setzen</label>
-    <label for="s-colMonths">Nur Serien, die in den letzten ... Monaten geschaut wurden (0 = alle angefangenen)</label>
-    <input id="s-colMonths" type="number" min="0" step="1">
-    <div class="dim">Der Zeitraum gilt für Sammlung und Banner. Beim Abschalten werden die Sammlungen entfernt und die Originalposter wiederhergestellt.</div>
-    <div id="s-colres" class="dim"></div>
+    <label for="s-months">Nur Serien, die in den letzten ... Monaten geschaut wurden (0 = alle angefangenen)</label>
+    <input id="s-months" type="number" min="0" step="1">
+    <div class="dim">Beim Abschalten werden die Originalposter wiederhergestellt.</div>
     <div id="s-posterres" class="dim"></div>
     <div class="row">
       <button id="s-save" type="button">Speichern</button>
@@ -174,8 +172,7 @@ async function pollStatus() {
   const s = await api('/api/status');
   $('scan').disabled = s.running;
   $('progress').textContent = s.running ? `${s.message} ${s.done}/${s.total}` : '';
-  $('banner').innerHTML = [s.error, s.collection_error, s.posters_error].filter(Boolean).map(m => `<div class="banner err">${esc(m)}</div>`).join('');
-  $('s-colres').textContent = s.collection ? 'Sammlung: ' + s.collection : '';
+  $('banner').innerHTML = [s.error, s.posters_error].filter(Boolean).map(m => `<div class="banner err">${esc(m)}</div>`).join('');
   $('s-posterres').textContent = s.posters ? 'Poster: ' + s.posters : '';
   if (pollStatus.was && !s.running) loadResults();
   pollStatus.was = s.running;
@@ -191,9 +188,8 @@ async function loadSettings() {
   $('s-interval').value = settings.scan_interval_hours;
   $('s-specials').checked = settings.include_specials;
   $('s-unaired').checked = settings.include_unaired;
-  $('s-col').checked = settings.collection_enabled;
   $('s-posters').checked = settings.posters_enabled;
-  $('s-colMonths').value = settings.collection_months;
+  $('s-months').value = settings.posters_months;
   libs = null;
   $('s-testres').textContent = '';
 }
@@ -223,9 +219,8 @@ function collect() {
     movie_libraries: checkedLibs('movie', settings.movie_libraries),
     scan_interval_hours: Number($('s-interval').value) || 0,
     include_specials: $('s-specials').checked, include_unaired: $('s-unaired').checked,
-    collection_enabled: $('s-col').checked,
     posters_enabled: $('s-posters').checked,
-    collection_months: Math.max(0, Math.round(Number($('s-colMonths').value) || 0)),
+    posters_months: Math.max(0, Math.round(Number($('s-months').value) || 0)),
   };
 }
 

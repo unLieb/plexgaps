@@ -8,8 +8,7 @@ import time
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .plexcollection import MONTH
-
+MONTH = 30.44 * 86400  # Sekunden
 WIDTH = 1000  # Pixel, auf diese Breite wird das Poster gebracht
 RED = (200, 30, 30)
 

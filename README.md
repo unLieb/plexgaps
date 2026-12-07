@@ -1,8 +1,7 @@
 > **Deutsche Version** (Fork von [RayMunro/plexgaps](https://github.com/RayMunro/plexgaps), geändert im Dezember 2026):
 > Oberfläche und TMDB-Titel auf Deutsch, angefangene Serien werden markiert und lassen sich filtern.
-> Optional (standardmäßig aus) pflegt PlexGaps je Serienbibliothek die Sammlung „Angefangen: Folgen fehlen“.
-> Ebenfalls optional: ein Banner „… Folgen fehlen“ auf den Serienpostern (Originale werden gesichert und
-> beim Abschalten wiederhergestellt). Nur mit diesen Optionen schreibt PlexGaps in Plex.
+> Optional (standardmäßig aus): ein Banner „… Folgen fehlen“ auf den Serienpostern. Originale werden gesichert und
+> beim Abschalten wiederhergestellt. Nur mit dieser Option schreibt PlexGaps in Plex.
 > Image: `ghcr.io/unlieb/plexgaps:latest` (`ghcr.io/raymunro/plexgaps` ist das englische Original).
 
 <p align="center">
